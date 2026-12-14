@@ -48,7 +48,7 @@ x-reporting-environment: &reporting-environment
 services:
   db:
     # Update the image tag and digest together.
-    image: ghcr.io/baosystems/postgis:18-3.6@sha256:a018b2e910dcae6c5390c438187b260732218866d4b4aa4d0650cbab58ed4e81
+    image: ghcr.io/baosystems/postgis:19-3.7@sha256:32ef954b0964c22c8b585fa449a36b6d8a9bfea2700f788f337b2503a503e833
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -315,7 +315,7 @@ services:
 
   db-backup:
     # Match pg_dump to the database major version.
-    image: ghcr.io/baosystems/postgis:18-3.6@sha256:a018b2e910dcae6c5390c438187b260732218866d4b4aa4d0650cbab58ed4e81
+    image: ghcr.io/baosystems/postgis:19-3.7@sha256:32ef954b0964c22c8b585fa449a36b6d8a9bfea2700f788f337b2503a503e833
     user: "${BACKUP_UID:-1000}:${BACKUP_GID:-989}"
     restart: unless-stopped
     security_opt:
