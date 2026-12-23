@@ -38,6 +38,11 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    # PostgreSQL majors need a planned data migration, not an image bump.
+    ignore:
+      - dependency-name: "*postgis*"
+        update-types:
+          - version-update:semver-major
     groups:
       minor-and-patch:
         update-types:

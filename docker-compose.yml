@@ -47,7 +47,8 @@ x-reporting-environment: &reporting-environment
 
 services:
   db:
-    # Update the image tag and digest together.
+    # Update the image tag and digest together. A new PostgreSQL major also
+    # needs scripts/upgrade-postgres.sh to know the previous image.
     image: ghcr.io/baosystems/postgis:19-3.7@sha256:32ef954b0964c22c8b585fa449a36b6d8a9bfea2700f788f337b2503a503e833
     restart: unless-stopped
     security_opt:

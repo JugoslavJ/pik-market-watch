@@ -29,10 +29,11 @@ CI runs on pull requests and on pushes to `main` that change more than Markdown 
 
 On `main`, the deploy job ships tracked files to the instance with `git archive`. It deletes only files that a previous deployment shipped and the new revision dropped, never ignored configuration, backups, logs or volumes. It then runs `scripts/deploy-stack.sh`, which:
 
-1. Builds the scraper and Superset images once, repairs database ownership and grants, and applies migrations.
-2. Upgrades Superset metadata.
-3. Starts Superset, the alert checker and backups.
-4. Takes and verifies a fresh backup, prepares the viewer roles, and runs the readiness gates.
+1. Upgrades the database cluster if the pinned image is a new PostgreSQL major (see [major upgrades](OPERATIONS.md#postgresql-major-upgrades)).
+2. Builds the scraper and Superset images once, repairs database ownership and grants, and applies migrations.
+3. Upgrades Superset metadata.
+4. Starts Superset, the alert checker and backups.
+5. Takes and verifies a fresh backup, prepares the viewer roles, and runs the readiness gates.
 
 Dashboards are briefly unavailable while Superset restarts. Any failed migration, startup or gate fails the deployment. To check configuration without changing services, or to deploy by hand after syncing the exact revision:
 
@@ -41,7 +42,7 @@ bash scripts/deploy-stack.sh --check
 bash scripts/deploy-stack.sh
 ```
 
-To roll back, redeploy the last good commit.
+To roll back, redeploy the last good commit. Rolling back across a PostgreSQL major returns to the data as it was before the upgrade.
 
 ## Verify
 

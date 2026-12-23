@@ -14,6 +14,7 @@ if not (ROOT / "scripts/deploy-stack.sh").exists():
 class DeploymentContracts(unittest.TestCase):
     def test_shell_assets_have_valid_syntax(self):
         for shell, file in [("bash", "scripts/deploy-stack.sh"),
+                            ("bash", "scripts/upgrade-postgres.sh"),
                             ("bash", "scripts/superset-readiness.sh"),
                             ("bash", "superset/init.sh"),
                             ("bash", "superset/run-alert-checker.sh"),
@@ -28,7 +29,7 @@ class DeploymentContracts(unittest.TestCase):
         (self.root / "scripts/lib").mkdir(parents=True)
         (self.root / "config").mkdir()
         (self.root / "config/searches.json").write_text("{}")
-        for name in ("deploy-stack.sh", "superset-readiness.sh", "lib/superset-stack.sh"):
+        for name in ("deploy-stack.sh", "upgrade-postgres.sh", "superset-readiness.sh", "lib/superset-stack.sh"):
             shutil.copy(ROOT / "scripts" / name, self.root / "scripts" / name)
         self.bin = self.root / "bin"
         self.bin.mkdir()
@@ -36,6 +37,7 @@ class DeploymentContracts(unittest.TestCase):
         docker.write_text('''#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMAND_LOG"
 case "$*" in
+  *upgrade-needed*) [ "${MOCK_OLD_CLUSTER:-0}" = 0 ] || echo upgrade-needed ;;
   *validate_viewer.py*) [ "${MOCK_FAIL_PARITY:-0}" = 0 ] || exit 44 ;;
   *'ps -q '*) echo container ;;
   'inspect '*) echo healthy ;;
@@ -99,6 +101,17 @@ esac
         self.assertIn("validate_viewer.py", commands)
         self.assertNotIn("benchmark_viewer.py", commands)
         self.assertNotIn("Stack healthy", result.stdout)
+
+    def test_postgres_upgrade_stops_the_deployment_while_the_volume_is_in_use(self):
+        self.configure()
+        self.env["MOCK_OLD_CLUSTER"] = "1"  # the docker mock also reports a running container
+        result = self.run_deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Another container is using volume", result.stderr)
+        commands = (self.root / "commands").read_text()
+        self.assertIn("compose stop db", commands)
+        self.assertNotIn("up -d db", commands)
+        self.assertNotIn("run -d --name", commands)
 
     def test_deploy_builds_before_starting_and_grants_access_before_checks(self):
         self.configure()

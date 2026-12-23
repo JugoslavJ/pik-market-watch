@@ -60,6 +60,9 @@ if [ "${1:-}" = --check ]; then
   exit 0
 fi
 
+# A no-op unless the pinned image is a newer PostgreSQL major than the data.
+bash scripts/upgrade-postgres.sh
+
 # The database image is digest-pinned, so `up` pulls it only when missing.
 echo "▶ Starting database for ownership checks"
 docker compose up -d db
