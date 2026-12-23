@@ -7,6 +7,7 @@ config/searches.json
 
 # ── Node / build artifacts ────────────────────────────────────────────
 node_modules/
+__pycache__/
 npm-debug.log*
 yarn-error.log*
 *.log

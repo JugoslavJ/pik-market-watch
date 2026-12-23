@@ -47,10 +47,8 @@ jobs:
           ignore-unfixed: true
           exit-code: "0"
       - name: Validate the versioned Superset dashboard catalog
-        working-directory: .
         run: node superset/scripts/generate-dashboard-catalog.js --check
       - name: Check deployment and backup contracts
-        working-directory: .
         run: python3 -m unittest discover -v -s tests/contracts -p '*.py'
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build the production Superset image
@@ -63,13 +61,11 @@ jobs:
           cache-from: type=gha,scope=superset
           cache-to: type=gha,scope=superset,mode=max
       - name: Check Superset Python assets compile
-        working-directory: .
         run: >-
           docker run --rm -v "$PWD/superset:/assets:ro"
           --entrypoint python pik-market-watch-superset:ci -c
           "import ast,pathlib; [ast.parse(p.read_text(encoding='utf-8-sig'), filename=str(p)) for p in pathlib.Path('/assets').glob('*.py')]"
       - name: Check dashboard, deployment and alert contracts
-        working-directory: .
         run: >-
           docker run --rm -v "$PWD/superset:/assets:ro"
           -v "$PWD/scripts:/repo/scripts:ro" -v "$PWD/db:/repo/db:ro"

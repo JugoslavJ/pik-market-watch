@@ -30,3 +30,6 @@ jobs:
         run: |
           npm ci --omit=dev --ignore-scripts
           npm audit --omit=dev --audit-level=high
+      - name: Audit viewer production dependencies
+        working-directory: dashboard-viewer
+        run: npm audit --omit=dev --audit-level=high

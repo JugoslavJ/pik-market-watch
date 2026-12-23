@@ -268,7 +268,7 @@ function mapSearchPage(payload) {
   };
 }
 
-// ad detail (/api/listings/<id>)
+// ad detail, in the shape olx-adapter.js produces
 function mapListingDetail(json, fallbackId) {
   if (!json || typeof json !== "object") return null;
   const articleId = normalizeId(json.id) ?? normalizeId(fallbackId);
