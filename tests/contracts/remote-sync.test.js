@@ -49,6 +49,7 @@ printf '%s\\n' "$*" >> commands
 case "$*" in
   *'pg_terminate_backend'*) [ "$MOCK_FAIL" != refresh ] ;;
   *'exec -T db pg_restore -U'*) [ "$MOCK_FAIL" != restore ] ;;
+  *ANALYZE*) [ "$MOCK_FAIL" != analyze ] ;;
   *'/app/check_sync.py'*) [ "$MOCK_FAIL" != check ] ;;
   *) exit 0 ;;
 esac
@@ -103,15 +104,30 @@ test.describe("remote sync", { concurrency: true }, () => {
       const repair = commands.indexOf("zz-database-roles.sh");
       const audit = commands.indexOf("awk");
       const reset = commands.indexOf("DROP SCHEMA IF EXISTS lean");
+      const analyze = commands.indexOf("ANALYZE");
       const refresh = commands.indexOf("pg_terminate_backend");
       const check = commands.indexOf("/app/check_sync.py");
       const finalRepair = commands.lastIndexOf("zz-database-roles.sh");
       assert.ok(repair >= 0 && repair < audit && audit < reset);
       assert.ok(
-        finalRepair > reset && refresh > finalRepair && check > refresh,
+        finalRepair > reset &&
+          analyze > finalRepair &&
+          refresh > analyze &&
+          check > refresh,
       );
       assert.ok(!/run --rm --no-deps superset-access\n/.test(commands));
       assert.ok(result.incomingRemoved && result.lockRemoved);
+    },
+  );
+
+  test(
+    "remote sync still succeeds when planner statistics cannot be refreshed",
+    { skip: !shellAvailable ? "POSIX shell unavailable" : false },
+    async () => {
+      const result = await restore({ fail: "analyze" });
+      assert.equal(result.status, 0, result.error?.message || result.stderr);
+      assert.match(result.stderr, /RESTORE_WARN: could not refresh planner/);
+      assert.match(result.stdout, /RESTORE_OK/);
     },
   );
 

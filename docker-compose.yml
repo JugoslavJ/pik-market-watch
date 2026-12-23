@@ -102,7 +102,7 @@ services:
       SUPERSET_META_PASSWORD: ${SUPERSET_META_PASSWORD:?set SUPERSET_META_PASSWORD in .env}
       SUPERSET_META_DB: ${SUPERSET_META_DB:-superset_meta}
     volumes:
-      # PostgreSQL 18 images require the parent mount so PGDATA can include
+      # PostgreSQL 18+ images require the parent mount so PGDATA can include
       # the major-version directory used by the new image layout.
       - pgdata:/var/lib/postgresql
       - ${DB_INIT_DIR:-./db/init-lean}:/docker-entrypoint-initdb.d:ro # runs on FIRST start only

@@ -12,7 +12,9 @@ updates:
           - patch
 
   - package-ecosystem: npm
-    directory: /
+    directories:
+      - /
+      - /dashboard-viewer   # own package.json and lockfile
     schedule:
       interval: weekly
       day: monday
@@ -23,10 +25,17 @@ updates:
           - patch
 
   - package-ecosystem: docker
-    directory: /collector   # Dockerfile
+    directories:           # Dockerfiles
+      - /collector
+      - /superset
     schedule:
       interval: weekly
       day: monday
+    # Superset majors migrate the metadata database and change viewer internals.
+    ignore:
+      - dependency-name: "apache/superset"
+        update-types:
+          - version-update:semver-major
     groups:
       minor-and-patch:
         update-types:

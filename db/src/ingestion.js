@@ -101,14 +101,18 @@ async function recordLifecycleEvents(client, ids, eventType) {
   );
 }
 
-async function registerSavedSearch({ searchKey, name, url }) {
-  await this.pool.query(
+async function upsertSavedSearch(client, { searchKey, name, url }) {
+  await client.query(
     `INSERT INTO lean.saved_searches (search_key,name,url)
      VALUES ($1,$2,$3)
      ON CONFLICT (search_key) DO UPDATE SET name=EXCLUDED.name,url=EXCLUDED.url,
        retired_at=NULL`,
     [searchKey, name, url],
   );
+}
+
+async function registerSavedSearch(search) {
+  await upsertSavedSearch(this.pool, search);
 }
 
 async function startRun(searchKey) {
@@ -131,8 +135,8 @@ async function recoverAbandonedRuns(minutes) {
   return result.rowCount;
 }
 
-async function finishRun(runId, outcome) {
-  await this.pool.query(
+async function recordRunOutcome(client, runId, outcome) {
+  await client.query(
     `UPDATE lean.scrape_runs SET finished_at=now(),status=$2,pages=$3,cards=$4,error=$5,
        is_complete=$6,failure_reason=$7,truncation_reason=$8 WHERE id=$1`,
     [
@@ -146,6 +150,10 @@ async function finishRun(runId, outcome) {
       outcome.truncationReason ?? null,
     ],
   );
+}
+
+async function finishRun(runId, outcome) {
+  await recordRunOutcome(this.pool, runId, outcome);
 }
 
 async function hasRecentFinishedRun(minutes, searchKey) {
@@ -168,13 +176,7 @@ async function commitSearchIngestion(payload) {
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [
       LIFECYCLE_LOCK,
     ]);
-    await client.query(
-      `INSERT INTO lean.saved_searches (search_key,name,url)
-       VALUES ($1,$2,$3)
-       ON CONFLICT (search_key) DO UPDATE SET name=EXCLUDED.name,url=EXCLUDED.url,
-         retired_at=NULL`,
-      [searchKey, payload.search.name, payload.search.url],
-    );
+    await upsertSavedSearch(client, payload.search);
     const previous = await client.query(
       `SELECT article_id,price,ppm2,deal,closed_at,
               extra->'characteristics' ? 'vrsta-oglasa' AS deal_declared
@@ -368,17 +370,12 @@ async function commitSearchIngestion(payload) {
         dropCount,
       ],
     );
-    await client.query(
-      `UPDATE lean.scrape_runs SET finished_at=now(),status=$2,pages=$3,cards=$4,
-         error=NULL,is_complete=$5,failure_reason=NULL,truncation_reason=NULL WHERE id=$1`,
-      [
-        payload.runId,
-        run.status || "ok",
-        run.pages ?? null,
-        run.cards ?? cards.length,
-        run.isComplete !== false,
-      ],
-    );
+    await recordRunOutcome(client, payload.runId, {
+      status: run.status || "ok",
+      pages: run.pages,
+      cards: run.cards ?? cards.length,
+      isComplete: run.isComplete !== false,
+    });
     await client.query("COMMIT");
     return { newCount: newIds.length, dropCount, closedCount, newIds, median };
   } catch (error) {

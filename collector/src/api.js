@@ -2,12 +2,7 @@
 
 const { USER_AGENT, sleep } = require("./util");
 const { mapListingDetail, MAPPER_BUILD_VERSION } = require("./payload-mapper");
-const {
-  isNewSearchBody,
-  adaptSearchBody,
-  isNewDetailBody,
-  adaptDetailBody,
-} = require("./olx-adapter");
+const { adaptSearchBody, adaptDetailBody } = require("./olx-adapter");
 
 const API_ORIGIN = "https://olx.ba";
 
@@ -362,26 +357,20 @@ function validateListingId(articleId) {
 async function fetchSearchPage(apiUrl, timeoutMs, policy) {
   const result = await fetchJson(apiUrl, timeoutMs, policy);
   const { remaining, limit } = result;
-  const body = isNewSearchBody(result.body)
-    ? adaptSearchBody(
-        result.body,
-        Number(apiUrl.searchParams?.get("per_page")) || null,
-      )
-    : result.body;
-  if (
-    !Array.isArray(body.data) ||
-    !body.meta ||
-    !Number.isFinite(body.meta.total)
-  ) {
+  const body = adaptSearchBody(
+    result.body,
+    Number(apiUrl.searchParams.get("per_page")) || null,
+  );
+  if (!body || !Number.isFinite(body.meta.total)) {
     const error = errorContext(
       new ApiError(
-        "search response lacks data[]/meta.total — payload shape changed?",
+        "search response lacks listings[]/total — payload shape changed?",
       ),
       result.requestMetadata,
       result.responseMetadata,
-      { kind: "schema", message: "search response lacks data[]/meta.total" },
+      { kind: "schema", message: "search response lacks listings[]/total" },
     );
-    error.sourcePayload = body;
+    error.sourcePayload = result.body;
     throw error;
   }
   return {
@@ -406,17 +395,15 @@ async function fetchListing(
     timeoutMs,
     { rateBudget },
   );
-  const body = isNewDetailBody(result.body)
-    ? adaptDetailBody(result.body)
-    : result.body;
-  if (!body || typeof body !== "object" || body.id !== id) {
+  const body = adaptDetailBody(result.body);
+  if (body?.id !== id) {
     const error = errorContext(
       new ApiError(`listing ${articleId}: unexpected payload shape`),
       result.requestMetadata,
       result.responseMetadata,
       { kind: "schema", message: "listing response id did not match request" },
     );
-    error.sourcePayload = body;
+    error.sourcePayload = result.body;
     throw error;
   }
   return includeMetadata ? { ...result, body } : body;

@@ -69,13 +69,10 @@ function jsonResponse(body, { status = 200, headers = {} } = {}) {
 test("rate headers are null-aware when upstream omits them", async () => {
   const originalFetch = global.fetch;
   global.fetch = async () =>
-    jsonResponse({
-      data: [],
-      meta: { total: 0, last_page: 1, current_page: 1 },
-    });
+    jsonResponse({ listings: [], total: 0, page: 1, lastPage: 1 });
   try {
     const result = await fetchSearchPage(
-      new URL("https://olx.ba/api/search"),
+      new URL("https://olx.ba/api/search/results"),
       100,
     );
     assert.equal(result.remaining, null);
@@ -94,7 +91,7 @@ test("off-origin API targets are rejected before fetch", async () => {
   };
   try {
     await assert.rejects(
-      () => fetchJson(new URL("https://evil.example/api/search"), 100),
+      () => fetchJson(new URL("https://evil.example/api/search/results"), 100),
       (error) => error.name === "ApiError" && error.kind === "origin",
     );
     assert.equal(called, false);
@@ -111,7 +108,7 @@ test("API requests fail closed on redirects", async () => {
     return jsonResponse({ ok: true });
   };
   try {
-    await fetchJson(new URL("https://olx.ba/api/search"), 100);
+    await fetchJson(new URL("https://olx.ba/api/search/results"), 100);
     assert.equal(options.redirect, "error");
   } finally {
     global.fetch = originalFetch;
@@ -132,10 +129,10 @@ test("valid listing ID is used in the detail URL", async () => {
   let requested;
   global.fetch = async (url) => {
     requested = String(url);
-    return jsonResponse({ id: 42 });
+    return jsonResponse({ article: { id: 42 } });
   };
   try {
-    assert.deepEqual(await fetchListing("42", 100), { id: 42 });
+    assert.equal((await fetchListing("42", 100)).id, 42);
     assert.equal(requested, "https://olx.ba/api/articles/42");
   } finally {
     global.fetch = originalFetch;
@@ -144,7 +141,7 @@ test("valid listing ID is used in the detail URL", async () => {
 
 test("mismatched returned listing ID still fails", async () => {
   const originalFetch = global.fetch;
-  global.fetch = async () => jsonResponse({ id: 43 });
+  global.fetch = async () => jsonResponse({ article: { id: 43 } });
   try {
     await assert.rejects(
       () => fetchListing(42, 100),
@@ -155,11 +152,31 @@ test("mismatched returned listing ID still fails", async () => {
   }
 });
 
-test("successful pages retain the decoded source body and transport metadata", async () => {
+test("responses without the expected envelope fail as schema errors", async () => {
+  const originalFetch = global.fetch;
+  // The retired API's envelopes must not pass as current ones.
+  const retired = { id: 42, data: [], meta: { total: 0 } };
+  const isSchemaError = (error) =>
+    error.kind === "schema" && error.sourcePayload.id === 42;
+  global.fetch = async () => jsonResponse(retired);
+  try {
+    await assert.rejects(
+      () => fetchSearchPage(new URL("https://olx.ba/api/search/results"), 100),
+      isSchemaError,
+    );
+    await assert.rejects(() => fetchListing(42, 100), isSchemaError);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test("successful pages retain the adapted body and transport metadata", async () => {
   const originalFetch = global.fetch;
   const source = {
-    data: [{ id: 123 }],
-    meta: { total: 1, last_page: 1, current_page: 1 },
+    listings: [{ id: 123 }],
+    total: 1,
+    page: 1,
+    lastPage: 1,
   };
   global.fetch = async () =>
     jsonResponse(source, {
@@ -171,14 +188,20 @@ test("successful pages retain the decoded source body and transport metadata", a
     });
   try {
     const result = await fetchSearchPage(
-      new URL("https://olx.ba/api/search?page=1"),
+      new URL("https://olx.ba/api/search/results?page=1"),
       100,
     );
-    assert.deepEqual(result.sourcePayload, source);
+    assert.equal(result.sourcePayload.data[0].id, 123);
+    assert.deepEqual(result.sourcePayload.meta, {
+      total: 1,
+      last_page: 1,
+      current_page: 1,
+      per_page: null,
+    });
     assert.equal(result.requestMetadata.method, "GET");
     assert.equal(
       result.requestMetadata.url,
-      "https://olx.ba/api/search?page=1",
+      "https://olx.ba/api/search/results?page=1",
     );
     assert.equal(result.responseMetadata.status, 200);
     assert.equal(result.responseMetadata.contentType, "application/json");
@@ -198,9 +221,13 @@ test("failed responses expose bounded diagnostics for durable archiving", async 
   try {
     await assert.rejects(
       () =>
-        fetchJson(new URL("https://olx.ba/api/search?category_id=23"), 100, {
-          maxAttempts: 1,
-        }),
+        fetchJson(
+          new URL("https://olx.ba/api/search/results?category_id=23"),
+          100,
+          {
+            maxAttempts: 1,
+          },
+        ),
       (error) => {
         assert.equal(error.status, 503);
         assert.equal(error.requestMetadata.method, "GET");
@@ -229,10 +256,14 @@ test("transient 429 honors Retry-After and retries once", async () => {
       : jsonResponse({ ok: true });
   };
   try {
-    const result = await fetchJson(new URL("https://olx.ba/api/search"), 100, {
-      wait: async (ms) => waits.push(ms),
-      random: () => 0,
-    });
+    const result = await fetchJson(
+      new URL("https://olx.ba/api/search/results"),
+      100,
+      {
+        wait: async (ms) => waits.push(ms),
+        random: () => 0,
+      },
+    );
     assert.deepEqual(result.body, { ok: true });
     assert.equal(attempts, 2);
     assert.deepEqual(waits, [2000]);
@@ -255,7 +286,7 @@ test("a 200 HTML challenge is not blindly retried", async () => {
   };
   try {
     await assert.rejects(
-      () => fetchJson(new URL("https://olx.ba/api/search"), 100),
+      () => fetchJson(new URL("https://olx.ba/api/search/results"), 100),
       /non-JSON response/,
     );
     assert.equal(attempts, 1);

@@ -1,16 +1,8 @@
 "use strict";
 
-const fs = require("node:fs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { fetchDetailsInBatches, RateBudget } = require("../../src/api");
-
-const fixture = JSON.parse(
-  fs.readFileSync(
-    require.resolve("../fixtures/api-listing-detail.json"),
-    "utf8",
-  ),
-);
 
 function jsonResponse(body) {
   return {
@@ -32,7 +24,7 @@ test("detail batches start immediately and wait only between batches", async () 
     maxActive = Math.max(maxActive, active);
     await Promise.resolve();
     active--;
-    return jsonResponse({ ...fixture, id: articleId });
+    return jsonResponse({ article: { id: articleId, title: "Stan" } });
   };
   try {
     const result = await fetchDetailsInBatches([101, 102, 103], {

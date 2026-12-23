@@ -2,8 +2,9 @@
 
 // OLX replaced its snake_case API (/api/search, /api/listings/<id>) with a
 // camelCase one (/api/search/results, /api/articles/<id>). These adapters turn
-// the new payloads into the legacy shape that payload-mapper.js, the archive
-// and replay already understand, so only this file knows about the new format.
+// responses into the original shape that payload-mapper.js, the archive and
+// replay use, so only this file knows the current format. Any other response
+// shape adapts to null.
 
 const TRANSLITERATION = { č: "c", ć: "c", š: "s", ž: "z", đ: "dj" };
 
@@ -21,10 +22,6 @@ function numericPrefix(value) {
   if (typeof value !== "string") return value;
   const match = value.trim().match(/^(\d+(?:[.,]\d+)?)\s*\S*$/);
   return match ? Number(match[1].replace(",", ".")) : value;
-}
-
-function isNewSearchBody(body) {
-  return Boolean(body) && Array.isArray(body.listings);
 }
 
 function adaptSearchItem(item) {
@@ -51,6 +48,7 @@ function adaptSearchItem(item) {
 }
 
 function adaptSearchBody(body, perPage = null) {
+  if (!Array.isArray(body?.listings)) return null;
   return {
     data: body.listings.map(adaptSearchItem),
     meta: {
@@ -62,17 +60,9 @@ function adaptSearchBody(body, perPage = null) {
   };
 }
 
-function isNewDetailBody(body) {
-  return (
-    Boolean(body) &&
-    typeof body === "object" &&
-    Boolean(body.article) &&
-    typeof body.article === "object"
-  );
-}
-
 function adaptDetailBody(body) {
-  const a = body.article;
+  const a = body?.article;
+  if (!a || typeof a !== "object") return null;
   const pricing = a.pricing || {};
   const loc = a.location;
   return {
@@ -111,8 +101,6 @@ function adaptDetailBody(body) {
 
 module.exports = {
   attributeCode,
-  isNewSearchBody,
   adaptSearchBody,
-  isNewDetailBody,
   adaptDetailBody,
 };

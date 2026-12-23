@@ -227,6 +227,13 @@ fi
 restore_ok=1
 finish_phase restore-and-grants
 
+# A dump carries no planner statistics. Without them the Overview query takes
+# about ten times longer, close to the viewer's 8-second limit, until autovacuum
+# reaches the new tables.
+docker compose exec -T db psql -v ON_ERROR_STOP=1 -U "$boot_user" -d "$db_name" -q -c "ANALYZE" \
+  || echo "RESTORE_WARN: could not refresh planner statistics (non-fatal)" >&2
+finish_phase analyze
+
 # Drop reporting sessions opened before the schema swap. Superset's pools
 # reconnect on their next checkout and cached results expire within ten minutes.
 if ! docker compose exec -T db psql -v ON_ERROR_STOP=1 -U "$boot_user" -d "$db_name" -q -c "

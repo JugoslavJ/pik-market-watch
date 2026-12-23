@@ -92,7 +92,7 @@ pwsh -File scripts\sync-to-instance.ps1
 pwsh -File scripts\register-sync-task.ps1
 ```
 
-The instance validates the archive, snapshots the current data, pauses the scraper, replaces `olx` in one transaction, repairs grants and resumes collection. It rolls back on failure and never touches `superset_meta`. Reporting sessions are then reset, and fresh Home and Overview viewer queries check active listings, inventory flow and scraper runs.
+The instance validates the archive, snapshots the current data, pauses the scraper, replaces `olx` in one transaction, repairs grants, resumes collection and refreshes planner statistics. It rolls back on failure and never touches `superset_meta`. Reporting sessions are then reset, and fresh Home and Overview viewer queries check active listings, inventory flow and scraper runs.
 
 - Input is capped by `OLX_SYNC_MAX_BYTES` (default 512 MiB); temporary files are always removed.
 - `RESTORE_OK` / `RESTORE_ERROR` lines form the client protocol; `RESTORE_STAGE` lines report phase durations.
