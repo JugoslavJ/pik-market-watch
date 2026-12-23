@@ -101,7 +101,10 @@ docker compose run --rm superset-init
 # that resolves dependencies. It has just run, so skip it from here on.
 services=(db db-backup superset superset-alert-check)
 echo "▶ Starting Superset dashboard stack"
-docker compose up -d --no-deps "${services[@]}"
+docker compose up -d --no-deps db db-backup
+# Compose can leave these on a previous image. The alert checker also evaluates
+# at startup, so a new container recovers now rather than at its next 15-minute run.
+docker compose up -d --no-deps --force-recreate superset superset-alert-check
 
 deadline=$((SECONDS + 360))
 while :; do
