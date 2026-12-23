@@ -187,13 +187,16 @@ async function commitSearchIngestion(payload) {
     const newIds = ids.filter((id) => !byId.has(id));
     const observations = cards.map((card) => {
       const prior = byId.get(Number(card.articleId));
-      // Search cards only carry listing_type; keep a deal that details
-      // derived from the ad's declared kind until the next detail fetch.
+      // Search cards only carry listing_type, and sometimes no category; keep
+      // a deal that details derived from the ad's declared kind, or any known
+      // deal when the category is missing, until the next detail fetch.
       // The daily-rent category overrides both.
       const deal =
         card.dealType === "daily_rent"
           ? "daily_rent"
-          : prior?.deal_declared && prior.deal !== "daily_rent"
+          : prior &&
+              (card.categoryId == null ||
+                (prior.deal_declared && prior.deal !== "daily_rent"))
             ? prior.deal
             : card.dealType === "rent" || card.isRent === true
               ? "rent"

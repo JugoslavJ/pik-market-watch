@@ -102,11 +102,14 @@ module.exports = {
     { min: 1 },
   ),
   runOnce: process.env.RUN_ONCE === "1" || process.argv.includes("--once"),
-  maxPages: integer("MAX_PAGES", process.env.MAX_PAGES, 30, { min: 1 }),
+  maxPages: integer("MAX_PAGES", process.env.MAX_PAGES, 120, { min: 1 }),
   concurrency: integer("CONCURRENCY", process.env.CONCURRENCY, 3, { min: 1 }),
   pageDelayMs: integer("PAGE_DELAY_MS", process.env.PAGE_DELAY_MS, 1500),
-  // The API accepts up to at least 500; fewer pages leave rate budget for details.
-  perPage: integer("API_PER_PAGE", process.env.API_PER_PAGE, 200, { min: 1 }),
+  // OLX rejects per_page above 50 with HTTP 400.
+  perPage: integer("API_PER_PAGE", process.env.API_PER_PAGE, 50, {
+    min: 1,
+    max: 50,
+  }),
   apiTimeoutMs: integer("API_TIMEOUT_MS", process.env.API_TIMEOUT_MS, 20000, {
     min: 1,
   }),

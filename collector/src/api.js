@@ -2,6 +2,12 @@
 
 const { USER_AGENT, sleep } = require("./util");
 const { mapListingDetail, MAPPER_BUILD_VERSION } = require("./payload-mapper");
+const {
+  isNewSearchBody,
+  adaptSearchBody,
+  isNewDetailBody,
+  adaptDetailBody,
+} = require("./olx-adapter");
 
 const API_ORIGIN = "https://olx.ba";
 
@@ -178,7 +184,7 @@ function toApiSearchUrl(searchUrl, perPage) {
   u.protocol = "https:";
   u.host = "olx.ba";
   u.hash = "";
-  u.pathname = "/api/search";
+  u.pathname = "/api/search/results";
   u.searchParams.delete("page");
   u.searchParams.delete("olx_scrape");
   if (perPage != null) u.searchParams.set("per_page", String(perPage));
@@ -355,7 +361,13 @@ function validateListingId(articleId) {
 
 async function fetchSearchPage(apiUrl, timeoutMs, policy) {
   const result = await fetchJson(apiUrl, timeoutMs, policy);
-  const { body, remaining, limit } = result;
+  const { remaining, limit } = result;
+  const body = isNewSearchBody(result.body)
+    ? adaptSearchBody(
+        result.body,
+        Number(apiUrl.searchParams?.get("per_page")) || null,
+      )
+    : result.body;
   if (
     !Array.isArray(body.data) ||
     !body.meta ||
@@ -390,11 +402,13 @@ async function fetchListing(
 ) {
   const id = validateListingId(articleId);
   const result = await fetchJson(
-    `${API_ORIGIN}/api/listings/${id}`,
+    `${API_ORIGIN}/api/articles/${id}`,
     timeoutMs,
     { rateBudget },
   );
-  const { body } = result;
+  const body = isNewDetailBody(result.body)
+    ? adaptDetailBody(result.body)
+    : result.body;
   if (!body || typeof body !== "object" || body.id !== id) {
     const error = errorContext(
       new ApiError(`listing ${articleId}: unexpected payload shape`),
@@ -405,7 +419,7 @@ async function fetchListing(
     error.sourcePayload = body;
     throw error;
   }
-  return includeMetadata ? result : body;
+  return includeMetadata ? { ...result, body } : body;
 }
 
 /** Return mapped details in input order, with null for failed requests. */
