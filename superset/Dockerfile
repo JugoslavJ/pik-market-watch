@@ -6,7 +6,7 @@ COPY dashboard-viewer/src ./src
 COPY dashboard-viewer/vite.config.js ./
 RUN npm run build
 
-FROM apache/superset:6.0.0
+FROM apache/superset:6.1.0
 
 USER root
 RUN uv pip install --python /app/.venv/bin/python psycopg2-binary==2.9.10
