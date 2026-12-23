@@ -46,6 +46,21 @@ docker compose --profile scrape run --rm scraper node src/replay-response.js --i
 
 Autovacuum handles normal updates. After a large restore, run `ANALYZE` on `lean.listings` and `lean.price_history`. Investigate bloat with `pg_stat_user_tables` and `pg_total_relation_size`; use `VACUUM (ANALYZE)`, never routine `VACUUM FULL`, while dashboards are online. Keep `max_locks_per_transaction=512`; schema resets during restore need it.
 
+## PostgreSQL major upgrades
+
+A new major cannot open the previous major's data. `scripts/upgrade-postgres.sh` moves it: it stops the database, copies roles and databases into a new cluster beside the old one, compares row counts and only then switches over. Deployments run it automatically. On any other machine, run it once from Git Bash or a Linux shell before starting the stack:
+
+```bash
+bash scripts/upgrade-postgres.sh
+docker compose up -d
+```
+
+Upgrade the instance before the home machine: `pg_restore` cannot be relied on to read a dump from a newer major.
+
+The volume keeps each major in its own directory, so its name does not change. If the upgrade fails, the old cluster is unchanged. After it succeeds, the old cluster stays in `18/docker` for rollback; remove that directory once a verified backup of the new cluster exists. After rolling back, remove `19/docker` before upgrading again, or the stale copy is used.
+
+Dependabot does not propose PostgreSQL majors. For the next one, update both image pins in `docker-compose.yml` and `OLD_MAJOR` and `OLD_IMAGE` in the script, then rehearse on a copy of the volume.
+
 ## Backup and restore
 
 `db-backup` writes verified daily `olx` and `superset_meta` dumps plus a Superset home archive to `./backups/`, and checks freshness hourly. Writes go through private `.partial` files and are renamed only after verification, so a failed run leaves earlier backups usable. Keep an encrypted copy off-host, together with `SUPERSET_SECRET_KEY`.
