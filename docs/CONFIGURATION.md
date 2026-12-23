@@ -72,8 +72,8 @@ Compose passes the settings marked `.env` to the scraper. Pass the others with `
 | `DETAIL_CONCURRENCY`, `DETAIL_DELAY_MS` | `2`, `1200` | `.env` | Detail request batch size and gap. |
 | `ABANDONED_RUN_AFTER_MINUTES` | `180` | `.env` | Age at which unfinished runs are marked failed at startup. |
 | `HEALTH_BIND` | `0.0.0.0` | `.env` | Health listener inside the container; the host port stays on loopback. Bare processes default to `127.0.0.1`. |
-| `MAX_PAGES`, `CONCURRENCY`, `PAGE_DELAY_MS` | `30`, `3`, `1500` | `-e` | Search pagination cap, parallel pages and wave gap. |
-| `API_PER_PAGE`, `API_TIMEOUT_MS` | `200`, `20000` | `-e` | Results per search page and request timeout. |
+| `MAX_PAGES`, `CONCURRENCY`, `PAGE_DELAY_MS` | `120`, `3`, `1500` | `-e` | Search pagination cap, parallel pages and wave gap. |
+| `API_PER_PAGE`, `API_TIMEOUT_MS` | `50`, `20000` | `-e` | Results per search page (OLX rejects more than 50) and request timeout. |
 | `RATE_LIMIT_COOLDOWN_MS` | `65000` | `-e` | Longest pause when the shared rate budget runs low (it waits for the observed one-minute window to reset), and the pause after a 429 without `Retry-After`. |
 | `SCRAPE_MIN_GAP_MINUTES` | `45` | `-e` | Skip a search that completed this recently, except in `--once` runs. |
 | `HEALTH_PORT`, `HEALTH_FAILURE_THRESHOLD` | `9100`, `3` | `-e` | Health port, and consecutive failed cycles before it reports 503. |

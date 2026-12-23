@@ -436,6 +436,27 @@ needsDb(
   },
 );
 
+needsDb("search cards without a category keep the known deal", async () => {
+  const uncategorized = { categoryId: null, propertyType: null };
+  await commit(SEARCH_A, [
+    { ...card(9115, 45), dealType: "daily_rent", categoryId: 2668 },
+    { ...card(9116), dealType: "sale" },
+  ]);
+  await commit(SEARCH_A, [
+    { ...card(9115, 45), dealType: "sale", ...uncategorized },
+    { ...card(9116, 900), dealType: "rent", ...uncategorized },
+    { ...card(9117, 900), dealType: "rent", ...uncategorized },
+  ]);
+  assert.equal((await listing(9115)).deal, "daily_rent");
+  assert.equal((await listing(9116)).deal, "sale");
+  // Without a known deal, the listing type decides.
+  assert.equal((await listing(9117)).deal, "rent");
+
+  // A categorized card may change it.
+  await commit(SEARCH_A, [{ ...card(9116, 900), dealType: "rent" }]);
+  assert.equal((await listing(9116)).deal, "rent");
+});
+
 needsDb(
   "lean ingestion rolls back every write when finishing a run fails",
   async () => {

@@ -136,7 +136,7 @@ test("valid listing ID is used in the detail URL", async () => {
   };
   try {
     assert.deepEqual(await fetchListing("42", 100), { id: 42 });
-    assert.equal(requested, "https://olx.ba/api/listings/42");
+    assert.equal(requested, "https://olx.ba/api/articles/42");
   } finally {
     global.fetch = originalFetch;
   }
