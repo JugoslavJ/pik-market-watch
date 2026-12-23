@@ -118,7 +118,8 @@ esac
         result = self.run_deploy()
         self.assertEqual(result.returncode, 0, result.stderr)
         commands = (self.root / "commands").read_text()
-        self.assertIn("up -d --no-deps db db-backup superset superset-alert-check", commands)
+        self.assertIn("up -d --no-deps db db-backup\n", commands)
+        self.assertIn("up -d --no-deps --force-recreate superset superset-alert-check\n", commands)
         # Images are built once, before anything runs them.
         self.assertEqual(commands.count(" build "), 1)
         self.assertNotIn("--build", commands)
@@ -126,7 +127,7 @@ esac
         repair = commands.index("zz-database-roles.sh")
         migrate = commands.index("compose --profile migrate run")
         init = commands.index("run --rm superset-init")
-        start = commands.index("up -d --no-deps db db-backup superset")
+        start = commands.index("up -d --no-deps db db-backup\n")
         self.assertLess(build, migrate)
         self.assertLess(build, init)
         self.assertLess(repair, migrate)
