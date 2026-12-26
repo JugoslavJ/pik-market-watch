@@ -4,17 +4,20 @@ export default defineConfig({
   base: "/olx/assets/",
   build: {
     manifest: true,
-    rollupOptions: {
+    rolldownOptions: {
       input: "src/main.jsx",
       output: {
-        manualChunks: {
-          charts: [
-            "echarts/core",
-            "echarts/charts",
-            "echarts/components",
-            "echarts/renderers",
+        codeSplitting: {
+          groups: [
+            {
+              name: "charts",
+              test: /[\\/]node_modules[\\/](?:echarts|zrender)[\\/]/,
+            },
+            {
+              name: "maps",
+              test: /[\\/]node_modules[\\/]maplibre-gl[\\/]/,
+            },
           ],
-          maps: ["maplibre-gl"],
         },
       },
     },
