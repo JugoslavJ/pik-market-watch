@@ -49,7 +49,7 @@ services:
   db:
     # Update the image tag and digest together. A new PostgreSQL major also
     # needs scripts/upgrade-postgres.sh to know the previous image.
-    image: ghcr.io/baosystems/postgis:19-3.7@sha256:32ef954b0964c22c8b585fa449a36b6d8a9bfea2700f788f337b2503a503e833
+    image: ghcr.io/baosystems/postgis:19-3.7@sha256:3b2dd2f3245f62658591f8e8ca18fc39c3c4d0421d2b48cdcb3dc545a284e731
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -316,7 +316,7 @@ services:
 
   db-backup:
     # Match pg_dump to the database major version.
-    image: ghcr.io/baosystems/postgis:19-3.7@sha256:32ef954b0964c22c8b585fa449a36b6d8a9bfea2700f788f337b2503a503e833
+    image: ghcr.io/baosystems/postgis:19-3.7@sha256:3b2dd2f3245f62658591f8e8ca18fc39c3c4d0421d2b48cdcb3dc545a284e731
     user: "${BACKUP_UID:-1000}:${BACKUP_GID:-989}"
     restart: unless-stopped
     security_opt:
