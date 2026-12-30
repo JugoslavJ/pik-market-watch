@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Run on the instance after syncing the checkout; accepts DEPLOY_DIR and GIT_SHA.
+# Superset is upgraded, restarted and checked only when something it depends on
+# changed since the last deployment that passed; FULL_DEPLOY=1 always does it.
 set -euo pipefail
 
 # Read from a pipe (`bash -s`), any command that reads stdin swallows the rest
@@ -93,6 +95,31 @@ docker compose --profile migrate run --rm migrator
 echo "▶ Applying database role grants"
 docker compose exec -T db bash /docker-entrypoint-initdb.d/zz-database-roles.sh
 
+# Everything the running Superset and its checks depend on. Image IDs can change
+# on a fully cached build, so identify the image by its layers and configuration.
+superset_fingerprint() {
+  {
+    docker image inspect -f '{{json .RootFS.Layers}} {{json .Config}}' pik-market-watch-superset:production &&
+      cat docker-compose.yml .env db/init-lean/* scripts/deploy-stack.sh \
+        scripts/superset-readiness.sh scripts/lib/superset-stack.sh &&
+      find superset -maxdepth 1 -type f | LC_ALL=C sort | xargs cat
+  } | sha256sum | cut -d ' ' -f 1
+}
+
+verified_file=.deploy-superset-verified
+fingerprint=$(superset_fingerprint)
+if [ "${FULL_DEPLOY:-0}" != 1 ] && [ "$(cat "$verified_file" 2>/dev/null)" = "$fingerprint" ] &&
+   [ "$(health_status superset)" = healthy ] && [ "$(health_status superset-alert-check)" = healthy ]; then
+  echo "▶ Superset is healthy and unchanged since its last verified deployment; leaving it running"
+  docker compose up -d --no-deps db db-backup
+  echo "▶ Taking and verifying a fresh database and application-state backup"
+  docker compose run --rm --no-deps db-backup --once
+  echo "✓ Stack healthy — deployed ${GIT_SHA:-unknown} (Superset unchanged)."
+  exit 0
+fi
+# Until this deployment passes, the next one must run in full.
+rm -f "$verified_file"
+
 echo "▶ Upgrading Superset metadata and syncing security permissions"
 docker compose run --rm superset-init
 
@@ -129,5 +156,6 @@ docker compose run --rm --no-deps db-backup --once
 
 # validate_access.py in the readiness gate prepares the viewer roles before checking them.
 bash scripts/superset-readiness.sh
+printf '%s\n' "$fingerprint" > "$verified_file"
 echo "✓ Stack healthy — deployed ${GIT_SHA:-unknown} (Superset)."
 echo "  React dashboards use the Cloudflare Tunnel origin at 127.0.0.1:3000."

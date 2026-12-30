@@ -31,6 +31,10 @@ class DeploymentContracts(unittest.TestCase):
         (self.root / "config/searches.json").write_text("{}")
         for name in ("deploy-stack.sh", "upgrade-postgres.sh", "superset-readiness.sh", "lib/superset-stack.sh"):
             shutil.copy(ROOT / "scripts" / name, self.root / "scripts" / name)
+        shutil.copy(ROOT / "docker-compose.yml", self.root)
+        for name in ("superset/superset_config.py", "db/init-lean/01-schema.sql"):
+            (self.root / name).parent.mkdir(parents=True)
+            (self.root / name).write_text("fixture\n")
         self.bin = self.root / "bin"
         self.bin.mkdir()
         docker = self.bin / "docker"
@@ -40,13 +44,14 @@ case "$*" in
   *upgrade-needed*) [ "${MOCK_OLD_CLUSTER:-0}" = 0 ] || echo upgrade-needed ;;
   *validate_viewer.py*) [ "${MOCK_FAIL_PARITY:-0}" = 0 ] || exit 44 ;;
   *'ps -q '*) echo container ;;
-  'inspect '*) echo healthy ;;
+  'inspect '*) echo "${MOCK_HEALTH:-healthy}" ;;
+  'image inspect '*) echo "${MOCK_IMAGE:-image-1}" ;;
 esac
 ''')
         docker.chmod(0o755)
         self.env = {**os.environ, "PATH": str(self.bin) + ":" + os.environ["PATH"],
                     "DEPLOY_DIR": str(self.root), "COMMAND_LOG": str(self.root / "commands")}
-        for key in ("COMPOSE_PROFILES", "COMPOSE_FILE", "SUPERSET_ROOT_URL", "SUPERSET_DOMAIN", "SUPERSET_COOKIE_SECURE"):
+        for key in ("FULL_DEPLOY", "COMPOSE_PROFILES", "COMPOSE_FILE", "SUPERSET_ROOT_URL", "SUPERSET_DOMAIN", "SUPERSET_COOKIE_SECURE"):
             self.env.pop(key, None)
 
     def tearDown(self):
@@ -146,6 +151,50 @@ esac
         self.assertLess(commands.index("db-backup --once"), commands.index("validate_viewer.py"))
         self.assertLess(commands.index("validate_viewer.py"), commands.index("benchmark_viewer.py"))
         self.assertLess(commands.index("benchmark_viewer.py"), commands.index("validate_access.py"))
+
+    def redeploy(self, **env):
+        """Deploy again and return the result and only this run's commands."""
+        (self.root / "commands").unlink()
+        self.env.update(env)
+        result = self.run_deploy()
+        for key in env:
+            del self.env[key]
+        return result, (self.root / "commands").read_text()
+
+    def test_unchanged_superset_keeps_running(self):
+        self.configure()
+        self.assertEqual(self.run_deploy().returncode, 0)
+        result, commands = self.redeploy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("✓ Stack healthy — deployed unknown ", result.stdout)
+        for skipped in ("superset-init", "--force-recreate", "validate_viewer.py"):
+            self.assertNotIn(skipped, commands)
+        for kept in (" build ", "zz-database-roles.sh", "compose --profile migrate run", "db-backup --once"):
+            self.assertIn(kept, commands)
+
+    def test_any_superset_input_change_runs_the_full_deployment(self):
+        self.configure()
+        self.assertEqual(self.run_deploy().returncode, 0)
+        for env in ({"FULL_DEPLOY": "1"}, {"MOCK_IMAGE": "image-2"}, {}):
+            with self.subTest(env=env):
+                result, commands = self.redeploy(**env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("validate_viewer.py", commands)
+        for name in ("superset/superset_config.py", "db/init-lean/01-schema.sql", "docker-compose.yml", ".env"):
+            with self.subTest(file=name):
+                with (self.root / name).open("a") as file:
+                    file.write("\n# changed\n")
+                result, commands = self.redeploy()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("validate_viewer.py", commands)
+        self.assertNotIn("validate_viewer.py", self.redeploy()[1])
+
+    def test_failed_deployment_is_not_recorded_as_verified(self):
+        self.configure()
+        self.assertEqual(self.run_deploy().returncode, 0)
+        result, _ = self.redeploy(FULL_DEPLOY="1", MOCK_FAIL_PARITY="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("validate_viewer.py", self.redeploy()[1])
 
     def test_superset_profile_is_selected(self):
         self.configure()

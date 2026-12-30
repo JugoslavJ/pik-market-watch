@@ -2,6 +2,8 @@
 # Compose env with DB passwords etc. (.env.example IS committed)
 .env
 .env.local
+# Written on the instance by scripts/deploy-stack.sh
+.deploy-superset-verified
 # User's own saved-search list (the committed template is searches.example.json)
 config/searches.json
 
