@@ -122,7 +122,8 @@ check_dashboards() {
 }
 
 stamp=$(date +%Y%m%d-%H%M%S)
-if [ "$(head -c 11 "$incoming_partial")" = olx-delta-1 ]; then
+# Dumps are binary; drop the null bytes the shell cannot hold.
+if [ "$(head -c 11 "$incoming_partial" | tr -d '\0')" = olx-delta-1 ]; then
   mv -f "$incoming_partial" "$incoming"
   finish_phase receive
   # One verified transaction: dashboards keep working, and a failure changes nothing.

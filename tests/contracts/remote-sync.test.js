@@ -107,6 +107,7 @@ test.describe("remote sync", { concurrency: true }, () => {
       const result = await restore();
       assert.equal(result.status, 0, result.error?.message || result.stderr);
       assert.match(result.stdout, /RESTORE_OK/);
+      assert.doesNotMatch(result.stderr, /null byte/);
       assert.match(result.stdout, /RESTORE_STAGE restore-and-grants \d+s/);
       assert.match(result.stdout, /RESTORE_STAGE dashboard-query-check \d+s/);
       const commands = result.commands;
