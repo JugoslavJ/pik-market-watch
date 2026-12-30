@@ -315,6 +315,8 @@ services:
       start_interval: 5s
 
   db-backup:
+    # A home machine that only collects and syncs selects no profile and runs just db.
+    profiles: ["superset", "scrape"]
     # Match pg_dump to the database major version.
     image: ghcr.io/baosystems/postgis:19-3.7@sha256:3b2dd2f3245f62658591f8e8ca18fc39c3c4d0421d2b48cdcb3dc545a284e731
     user: "${BACKUP_UID:-1000}:${BACKUP_GID:-989}"

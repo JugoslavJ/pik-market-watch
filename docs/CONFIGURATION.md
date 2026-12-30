@@ -18,17 +18,17 @@ Restart a running scraper after editing the file: `docker compose restart scrape
 
 ## Compose profiles
 
-`db` and `db-backup` always run. `COMPOSE_PROFILES` in `.env` selects the rest:
+`db` always runs. `COMPOSE_PROFILES` in `.env` selects the rest:
 
 | Profile | Services |
 | --- | --- |
-| `superset` | Superset with the React viewer, its init job and the alert checker |
-| `scrape` | Scheduled scraper, gated on the migrator |
+| `superset` | Superset with the React viewer, its init job, the alert checker and `db-backup` |
+| `scrape` | Scheduled scraper, gated on the migrator, and `db-backup` |
 | `superset-ops` | `superset-access` viewer-role job; readiness and sync checks run from it |
 | `migrate` | One-off `migrator` |
 | `maintenance` | One-off archive retention, gated on the migrator |
 
-`.env.example` sets `COMPOSE_PROFILES=superset`. Use `superset,scrape` to also schedule collection on the same host.
+`.env.example` sets `COMPOSE_PROFILES=superset`. Use `superset,scrape` to also schedule collection on the same host. Leave it empty on a [home machine](OPERATIONS.md#home-machine-scrape-and-sync) that only collects and syncs.
 
 ## Secrets
 

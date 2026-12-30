@@ -19,7 +19,7 @@ class DeploymentContracts(unittest.TestCase):
                             ("bash", "superset/init.sh"),
                             ("bash", "superset/run-alert-checker.sh"),
                             ("sh", "scripts/lib/superset-stack.sh"),
-                            ("sh", "db/backup.sh"), ("sh", "db/remote-restore.sh")]:
+                            ("bash", "db/sync-delta.sh"), ("sh", "db/backup.sh"), ("sh", "db/remote-restore.sh")]:
             result = subprocess.run([shell, "-n", str(ROOT / file)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
 

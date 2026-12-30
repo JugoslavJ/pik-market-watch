@@ -1,8 +1,22 @@
 #!/bin/sh
-# Forced-command SSH endpoint: receive a custom-format dump on stdin and restore olx.
-# Validate the archive and ownership before replacing schemas; retain a rollback snapshot.
+# Forced-command SSH endpoint: receive a delta or a custom-format dump on stdin.
+# A delta updates olx in place (see db/sync-delta.sh). A dump replaces it: validate the
+# archive and ownership before replacing schemas, and keep a rollback snapshot.
+# Either is refused if the sender lacks history this database has.
+#
+# The client may request, through the forced command's SSH_ORIGINAL_COMMAND:
+#   --pull                 write a dump of olx to stdout instead of receiving one
+#   --allow-history-loss   accept a dump that lacks history
 set -eu
 umask 077
+
+# Match the request against known options only; never run it.
+pull=0
+allow_history_loss=0
+case "${SSH_ORIGINAL_COMMAND:-${1:-}}" in
+  *' --pull'|--pull) pull=1 ;;
+  *' --allow-history-loss'|--allow-history-loss) allow_history_loss=1 ;;
+esac
 
 REPO_DIR="${OLX_REPO_DIR:-$HOME/pik-market-watch}"
 BACKUP_DIR="$REPO_DIR/backups"
@@ -81,6 +95,13 @@ trap on_exit EXIT
 incoming="$BACKUP_DIR/olx-sync-incoming.dump"
 incoming_partial="$incoming.partial"
 rm -f "$incoming" "$incoming_partial"
+
+if [ "$pull" = 1 ]; then
+  # Only the archive may reach stdout.
+  docker compose exec -T db pg_dump -U "$boot_user" -Fc -Z zstd:9 "$db_name" </dev/null
+  exit 0
+fi
+
 # Read only one byte beyond the configured limit so an untrusted sender cannot
 # fill the restore disk with an arbitrarily large stream.
 head -c "$((MAX_BYTES + 1))" > "$incoming_partial" || :
@@ -90,6 +111,31 @@ if [ "$size" -gt "$MAX_BYTES" ]; then
   echo "RESTORE_ERROR: archive exceeds maximum size ($MAX_BYTES bytes)" >&2
   exit 1
 fi
+
+# Restores never change Superset metadata or viewer permissions.
+check_dashboards() {
+  if ! docker compose run --rm --no-deps --entrypoint python superset-access /app/check_sync.py; then
+    echo "RESTORE_ERROR: database restored, but fresh dashboard queries failed; check reporting grants and rerun /app/check_sync.py (no need to repeat the scrape/restore)" >&2
+    exit 1
+  fi
+  finish_phase dashboard-query-check
+}
+
+stamp=$(date +%Y%m%d-%H%M%S)
+if [ "$(head -c 11 "$incoming_partial")" = olx-delta-1 ]; then
+  mv -f "$incoming_partial" "$incoming"
+  finish_phase receive
+  # One verified transaction: dashboards keep working, and a failure changes nothing.
+  if ! docker compose exec -T db bash -s apply /backups/olx-sync-incoming.dump < db/sync-delta.sh; then
+    echo "RESTORE_ERROR: delta not applied - database unchanged" >&2
+    exit 1
+  fi
+  finish_phase apply-delta
+  check_dashboards
+  echo "RESTORE_OK $stamp (delta, $size bytes)"
+  exit 0
+fi
+
 if [ "$size" -lt "$MIN_BYTES" ]; then
   echo "RESTORE_ERROR: archive too small ($size bytes) - transfer truncated?" >&2
   exit 1
@@ -129,16 +175,28 @@ if [ -n "$drifted" ]; then
   exit 1
 fi
 
-# Keep three snapshots; the second-newest is the rollback state.
-stamp=$(date +%Y%m%d-%H%M%S)
-cp "$incoming" "$BACKUP_DIR/olx-sync-$stamp.dump"
-ls -1t "$BACKUP_DIR"/olx-sync-*.dump 2>/dev/null | tail -n +4 | xargs -r rm -f
-prev=$(ls -1t "$BACKUP_DIR"/olx-sync-*.dump 2>/dev/null | grep -v 'olx-sync-incoming' | sed -n 2p || :)
+if [ "$allow_history_loss" != 1 ] &&
+    ! docker compose exec -T db bash -s check /backups/olx-sync-incoming.dump < db/sync-delta.sh; then
+  echo "RESTORE_ERROR: archive refused - database unchanged" >&2
+  exit 1
+fi
 
 if docker compose ps --status running scraper 2>/dev/null | grep -q scraper; then
   was_running=1
   docker compose stop scraper
 fi
+
+# Snapshot the live database for rollback; deltas since the last dump exist nowhere else.
+# Fall back to the newest earlier snapshot if there is nothing usable to save. Keep three.
+rollback="olx-sync-$stamp.dump"
+if ! docker compose exec -T db sh -c "pg_dump -U '$boot_user' -Fc -Z zstd:9 -f '/backups/$rollback' '$db_name' &&
+    pg_restore -l '/backups/$rollback' | grep -q 'TABLE DATA lean listings'"; then
+  echo "RESTORE_WARN: could not snapshot the current database" >&2
+  rm -f "$BACKUP_DIR/$rollback"
+fi
+snapshots=$(ls -1t "$BACKUP_DIR"/olx-sync-*.dump 2>/dev/null | grep -v 'olx-sync-incoming' || :)
+prev=$(printf '%s\n' "$snapshots" | sed -n 1p)
+printf '%s\n' "$snapshots" | tail -n +4 | xargs -r rm -f
 
 # Archive paths use the container /backups mount. Role repair reapplies omitted ACLs.
 build_toc() {
@@ -243,11 +301,6 @@ if ! docker compose exec -T db psql -v ON_ERROR_STOP=1 -U "$boot_user" -d "$db_n
   exit 1
 fi
 finish_phase superset-reconnect
-# Restores never change Superset metadata or viewer permissions.
-if ! docker compose run --rm --no-deps --entrypoint python superset-access /app/check_sync.py; then
-  echo "RESTORE_ERROR: database restored, but fresh dashboard queries failed; check reporting grants and rerun /app/check_sync.py (no need to repeat the scrape/restore)" >&2
-  exit 1
-fi
-finish_phase dashboard-query-check
+check_dashboards
 
 echo "RESTORE_OK $stamp ($size bytes)"

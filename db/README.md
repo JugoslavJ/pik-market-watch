@@ -28,5 +28,5 @@ The `00`–`02` baseline creates the current schema directly. It replaced migrat
 
 The migrator records checksums in `public.schema_migrations` and rejects changed files. When Docker has already initialized a database from the baseline, the migrator records those files without replaying them; later files run normally. Keep applied SQL files immutable and append new ordered migrations under `init-lean/`. New files must not reuse a filename already in a ledger, including pre-lean names such as `02-neighborhoods.sql`.
 
-`remote-restore.sh` handles synchronized lean database restores. PostgreSQL
+`remote-restore.sh` receives synchronized data on the instance: deltas made and applied by `sync-delta.sh`, or full dumps. PostgreSQL
 extension objects in `public` remain installed by the database bootstrap.
