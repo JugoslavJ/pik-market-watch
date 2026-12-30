@@ -157,7 +157,7 @@ jobs:
           ssh -i ~/.ssh/oci_deploy_key -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o StrictHostKeyChecking=yes \
               -o BatchMode=yes -o ServerAliveInterval=30 \
               "$OCI_USER@$OCI_HOST" \
-              "cd $DEPLOY_DIR && DEPLOY_DIR=$DEPLOY_DIR GIT_SHA=${{ github.sha }} bash scripts/deploy-stack.sh" \
+              "cd $DEPLOY_DIR && DEPLOY_DIR=$DEPLOY_DIR GIT_SHA=${{ github.sha }} FULL_DEPLOY=${{ github.event_name == 'workflow_dispatch' && '1' || '0' }} bash scripts/deploy-stack.sh" \
             < /dev/null | tee deploy.log
           # A truncated run must fail the job, not pass it.
           grep -Fq "✓ Stack healthy — deployed ${{ github.sha }} " deploy.log

@@ -35,6 +35,8 @@ On `main`, the deploy job ships tracked files to the instance with `git archive`
 4. Starts Superset, the alert checker and backups.
 5. Takes and verifies a fresh backup, prepares the viewer roles, and runs the readiness gates.
 
+Steps 3–5 run only when something Superset depends on changed since the last deployment that passed them: its image or configuration, `docker-compose.yml`, `.env`, the database schema files or the deployment scripts. Otherwise a healthy Superset keeps running and the deployment only takes the backup. To run every step, start the CI workflow manually on `main`, or set `FULL_DEPLOY=1` when deploying by hand.
+
 Dashboards are briefly unavailable while Superset restarts. Any failed migration, startup or gate fails the deployment. To check configuration without changing services, or to deploy by hand after syncing the exact revision:
 
 ```bash

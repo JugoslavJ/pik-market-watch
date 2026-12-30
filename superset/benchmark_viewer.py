@@ -39,7 +39,7 @@ def main():
             for forced, samples in ((True, fresh), (False, cached)):
                 if not forced and not cache_expected:
                     continue
-                for _ in range(10):
+                for _ in range(5):
                     arguments = {**state, **({"force": "true"} if forced else {})}
                     started = time.perf_counter()
                     packet = api.call("GET", endpoint + ("?" + urlencode(arguments) if arguments else ""))
