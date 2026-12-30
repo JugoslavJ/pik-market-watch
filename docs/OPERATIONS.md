@@ -85,18 +85,38 @@ Restore Superset home only with Superset stopped and a copy of the current volum
 
 ## Home-machine scrape and sync
 
-Collection can run on a home machine that streams a dump to the instance. On the home machine, set user environment variables `OLX_INSTANCE_HOST`, `OLX_SSH_USER` and `OLX_SYNC_KEY`, and optionally `OLX_KNOWN_HOSTS_FILE` to pin the host key. On the instance, authorize the sync key's public half with a forced command that runs `db/remote-restore.sh`. Never reuse this key for GitHub Actions.
+Collection can run on a home machine that sends each cycle's changes to the instance. On the home machine, set user environment variables `OLX_INSTANCE_HOST`, `OLX_SSH_USER` and `OLX_SYNC_KEY`, and optionally `OLX_KNOWN_HOSTS_FILE` to pin the host key. On the instance, authorize the sync key's public half with a forced command that runs `db/remote-restore.sh`. Never reuse this key for GitHub Actions.
 
 ```powershell
 pwsh -File scripts\sync-to-instance.ps1
 pwsh -File scripts\register-sync-task.ps1
 ```
 
-The instance validates the archive, snapshots the current data, pauses the scraper, replaces `olx` in one transaction, repairs grants, resumes collection and refreshes planner statistics. It rolls back on failure and never touches `superset_meta`. Reporting sessions are then reset, and fresh Home and Overview viewer queries check active listings, inventory flow and scraper runs.
+The home machine needs only the `db` container; the sync runs the scraper and migrator as one-off jobs and stops `db` afterwards unless it was already running. Leave `COMPOSE_PROFILES` empty in its `.env` so that `docker compose up -d` starts nothing else. To remove a dashboard stack started there earlier (volumes are kept):
+
+```powershell
+docker compose --profile superset rm --stop --force superset superset-init superset-alert-check db-backup
+docker compose stop db
+```
+
+**Incremental sync.** After each successful sync, `backups/olx-sync-state.tsv` records a hash of every row. The next sync sends only rows that were added, changed or deleted since. `db/sync-delta.sh` creates the delta on the home machine and applies it on the instance in one transaction, as the writer role. It checks a fingerprint of the whole database before and after, so the instance either matches the home machine exactly or is left unchanged. Dashboards keep working throughout.
+
+**Full sync.** A full dump is sent on the first run, after a migration or neighborhood change, or when the instance rejects a delta. Force one with `sync-to-instance.ps1 -Full`. The instance validates the archive, pauses the scraper, snapshots the current data, replaces `olx` in one transaction, repairs grants, resumes collection, refreshes planner statistics and resets reporting sessions. It rolls back to the snapshot on failure.
+
+**Wrong or empty home database.** Data flows from the home machine to the instance, so the instance refuses any sync, incremental or full, from a database that lacks listings, reported prices, exits or scrape runs it already has. The sync then stops with `HISTORY_LOSS` and the instance is unchanged. Two ways forward:
+
+```powershell
+pwsh -File scripts\sync-to-instance.ps1 -Pull               # start again from the instance's copy
+pwsh -File scripts\sync-to-instance.ps1 -AllowHistoryLoss   # overwrite the instance on purpose
+```
+
+`-Pull` does not scrape. It saves the local database to `backups/olx-before-pull-*.dump`, then replaces it, so scrapes that were never synced remain only in that dump. Use it to set up a new home machine too, after creating the volume and `.env`. `-AllowHistoryLoss` sends a full dump, so the instance keeps a rollback snapshot.
+
+Neither kind of sync touches `superset_meta`. Both end with fresh Home and Overview viewer queries that check active listings, inventory flow and scraper runs. `logs/sync.log` records each run, including why a failed one stopped.
 
 - Input is capped by `OLX_SYNC_MAX_BYTES` (default 512 MiB); temporary files are always removed.
 - `RESTORE_OK` / `RESTORE_ERROR` lines form the client protocol; `RESTORE_STAGE` lines report phase durations.
-- The restore key cannot open a shell, but its holder can replace all application data. Protect it accordingly.
+- The sync key cannot open a shell, but its holder can download and replace all application data. Protect it accordingly. Its forced command must leave `SSH_ORIGINAL_COMMAND` set, which OpenSSH does by default; `-Pull` and `-AllowHistoryLoss` are requested through it.
 
 If sync restored the data but the query check failed, repair the reporting grants and rerun the check from an administrative shell on the instance without repeating the restore:
 

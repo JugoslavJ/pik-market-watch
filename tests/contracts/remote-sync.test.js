@@ -28,7 +28,11 @@ function run(command, args, { input, ...options }) {
   });
 }
 
-async function restore({ fail = "" } = {}) {
+async function restore({
+  fail = "",
+  input = Buffer.alloc(30000),
+  request = "./db/remote-restore.sh",
+} = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "olx-remote-sync-test-"));
   try {
     for (const directory of ["scripts/lib", "backups", "bin"])
@@ -41,12 +45,16 @@ async function restore({ fail = "" } = {}) {
       .readFileSync(path.join(ROOT, "db/remote-restore.sh"), "utf8")
       .replace("LOCK=/tmp/olx-restore.lock", 'LOCK="$REPO_DIR/fixture-lock"');
     fs.writeFileSync(path.join(root, "restore.sh"), source);
+    fs.mkdirSync(path.join(root, "db"));
+    fs.writeFileSync(path.join(root, "db/sync-delta.sh"), "");
     fs.writeFileSync(path.join(root, ".env"), "");
     fs.writeFileSync(
       path.join(root, "bin/docker"),
       `#!/bin/sh
 printf '%s\\n' "$*" >> commands
 case "$*" in
+  *'bash -s check'*) [ "$MOCK_FAIL" != history ] ;;
+  *'bash -s apply'*) [ "$MOCK_FAIL" != delta ] ;;
   *'pg_terminate_backend'*) [ "$MOCK_FAIL" != refresh ] ;;
   *'exec -T db pg_restore -U'*) [ "$MOCK_FAIL" != restore ] ;;
   *ANALYZE*) [ "$MOCK_FAIL" != analyze ] ;;
@@ -66,10 +74,11 @@ esac
       OLX_REPO_DIR: ".",
       OLX_SYNC_MAX_BYTES: "536870912",
       MOCK_FAIL: fail,
+      SSH_ORIGINAL_COMMAND: request,
     };
     const result = await run(shell, ["restore.sh"], {
       cwd: root,
-      input: Buffer.alloc(30000),
+      input,
       timeout: 30000,
       env,
     });
@@ -104,6 +113,8 @@ test.describe("remote sync", { concurrency: true }, () => {
       const repair = commands.indexOf("zz-database-roles.sh");
       const audit = commands.indexOf("awk");
       const reset = commands.indexOf("DROP SCHEMA IF EXISTS lean");
+      const snapshot = commands.indexOf("pg_dump");
+      assert.ok(snapshot >= 0 && snapshot < reset);
       const analyze = commands.indexOf("ANALYZE");
       const refresh = commands.indexOf("pg_terminate_backend");
       const check = commands.indexOf("/app/check_sync.py");
@@ -148,6 +159,62 @@ test.describe("remote sync", { concurrency: true }, () => {
           assert.ok(!result.commands.includes("/app/check_sync.py"), fail);
         assert.ok(result.incomingRemoved && result.lockRemoved, fail);
       }
+    },
+  );
+
+  test(
+    "a delta updates the database in place or leaves it unchanged",
+    { skip: !shellAvailable ? "POSIX shell unavailable" : false },
+    async () => {
+      const input = "olx-delta-1\tbase\ttarget\t\\N\n";
+      const [applied, rejected] = await Promise.all([
+        restore({ input }),
+        restore({ input, fail: "delta" }),
+      ]);
+      assert.equal(applied.status, 0, applied.stderr);
+      assert.match(applied.stdout, /RESTORE_OK/);
+      assert.match(applied.commands, /\/app\/check_sync\.py/);
+      assert.notEqual(rejected.status, 0);
+      assert.match(rejected.stderr, /RESTORE_ERROR/);
+      assert.doesNotMatch(rejected.commands, /check_sync/);
+      for (const result of [applied, rejected]) {
+        assert.doesNotMatch(result.commands, /DROP SCHEMA|pg_restore/);
+        assert.ok(result.incomingRemoved && result.lockRemoved);
+      }
+    },
+  );
+
+  test(
+    "a dump that lacks history is refused unless explicitly allowed",
+    { skip: !shellAvailable ? "POSIX shell unavailable" : false },
+    async () => {
+      const [refused, allowed] = await Promise.all([
+        restore({ fail: "history" }),
+        restore({
+          fail: "history",
+          request: "./db/remote-restore.sh --allow-history-loss",
+        }),
+      ]);
+      assert.notEqual(refused.status, 0);
+      assert.match(refused.stderr, /RESTORE_ERROR: archive refused/);
+      assert.doesNotMatch(refused.commands, /DROP SCHEMA|stop scraper/);
+      assert.equal(allowed.status, 0, allowed.stderr);
+      assert.match(allowed.commands, /DROP SCHEMA/);
+    },
+  );
+
+  test(
+    "a pull only reads the database",
+    { skip: !shellAvailable ? "POSIX shell unavailable" : false },
+    async () => {
+      const result = await restore({
+        input: "",
+        request: "./db/remote-restore.sh --pull",
+      });
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout, "", "only the archive may reach stdout");
+      assert.match(result.commands, /^compose exec -T db pg_dump [^\n]*\n$/);
+      assert.ok(result.lockRemoved);
     },
   );
 });

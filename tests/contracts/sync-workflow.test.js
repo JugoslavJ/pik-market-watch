@@ -44,6 +44,12 @@ describe("home sync workflow", { concurrency: true }, () => {
     "stale-dependencies",
     "attached-dependencies",
     "running-dependencies",
+    "delta",
+    "delta-rejected",
+    "database-stopped",
+    "history-loss",
+    "pull",
+    "pull-failure",
   ]) {
     it(
       scenario,
